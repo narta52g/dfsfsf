@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>แดชบอร์ดวิเคราะห์ข้อมูลการอภิปรายไม่ไว้วางใจ (รองรับหลายสกุลไฟล์)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Libraries for multi-format file parsing (DOCX, PDF, XLSX/CSV) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; }
+    .drag-active { border-color: #2563eb !important; background-color: #eff6ff !important; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 py-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-block bg-blue-600 text-xs font-semibold px-3 py-1 rounded-full mb-2">Interactive Analytics & Multi-File Parser</span>
+        <h1 class="text-2xl md:text-3xl font-bold">แดชบอร์ดวิเคราะห์ข้อมูลการอภิปรายไม่ไว้วางใจ</h1>
+        <p class="text-slate-300 mt-1 text-sm">รองรับการนำเข้าไฟล์ Word (.docx), PDF (.pdf), Excel/CSV (.xlsx, .csv), Text/Markdown/JSON และข้อความอิสระ</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="exportData()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition">
+          ส่งออกข้อมูล (.JSON)
+        </button>
+        <button onclick="resetDefaultData()" class="bg-rose-950/60 hover:bg-rose-900 text-rose-200 border border-rose-800 px-4 py-2 rounded-xl text-sm font-medium transition">
+          รีเซ็ตค่าเริ่มต้น
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-8 space-y-8">
+
+    <!-- Multi-File Upload & Real-Time Analyzer Section -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-blue-200">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>
+            นำเข้าไฟล์เอกสารหรือวางข้อความเพื่อวิเคราะห์อัตโนมัติ
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">ระบบจะอ่านเนื้อหา สกัดตัวเลขสำคัญ ตรวจจับรายชื่อบุคคล/หน่วยงาน และจัดหมวดหมู่ให้อัตโนมัติ</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-[11px] font-medium">
+          <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">.DOCX</span>
+          <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">.PDF</span>
+          <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">.XLSX / .CSV</span>
+          <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">.TXT / .MD / .JSON</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Input Zone -->
+        <div class="lg:col-span-7 space-y-4">
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-5 text-center hover:border-blue-500 transition cursor-pointer bg-slate-50/70"
+               onclick="document.getElementById('fileInput').click()">
+            <input type="file" id="fileInput" class="hidden" multiple
+                   accept=".docx,.pdf,.xlsx,.xls,.csv,.txt,.md,.json,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+            <p class="text-sm font-semibold text-slate-700">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่ (รองรับหลายไฟล์พร้อมกัน)</p>
+            <p class="text-xs text-slate-500 mt-1">Word (.docx), PDF (.pdf), Excel (.xlsx, .xls), CSV (.csv), Text (.txt, .md), JSON (.json)</p>
+            <p id="fileStatus" class="text-xs font-medium text-blue-600 mt-2 hidden"></p>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-semibold text-slate-600">เนื้อหาข้อความที่ดึงได้ / หรือพิมพ์วางข้อความโดยตรง:</label>
+              <button type="button" onclick="clearAnalyzer()" class="text-xs text-slate-400 hover:text-slate-600">ล้างข้อความ</button>
+            </div>
+            <textarea id="rawTextInput" rows="5" placeholder="วางบทถอดเสียง ข่าว หรือข้อมูลที่ต้องการวิเคราะห์ที่นี่ หรืออัปโหลดไฟล์ด้านบนเพื่อให้ระบบดึงข้อความอัตโนมัติ..."
+              class="w-full p-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" onclick="analyzeText()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition">
+              วิเคราะห์ข้อมูลทันที
+            </button>
+            <span id="parseSpinner" class="text-xs text-blue-600 font-medium hidden">กำลังอ่านไฟล์และประมวลผล...</span>
+          </div>
+        </div>
+
+        <!-- Analysis Preview & Save Zone -->
+        <div class="lg:col-span-5 bg-slate-50 p-5 rounded-xl border border-slate-200 flex flex-col justify-between">
+          <div id="analysisResultBox" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">ผลการวิเคราะห์เบื้องต้น</span>
+              <span id="detectedCategoryBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600">รอข้อมูล</span>
+            </div>
+
+            <div>
+              <label class="text-xs text-slate-500">หัวข้อสรุป (แก้ไขได้):</label>
+              <input type="text" id="analyzedTitle" placeholder="หัวข้อประเด็นที่สกัดได้..."
+                class="w-full mt-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-medium">
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-xs text-slate-500">หมวดหมู่:</label>
+                <select id="analyzedCategory" class="w-full mt-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs">
+                  <option value="dutyfree">ดิวตี้ฟรี & ค่าบริการ PSC</option>
+                  <option value="land">ที่ดินเขากระโดง</option>
+                  <option value="motogp">งบประมาณ MotoGP</option>
+                  <option value="other">ประเด็นอื่นๆ / เพิ่มเติม</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs text-slate-500">ผู้อภิปราย / แหล่งที่มา:</label>
+                <input type="text" id="analyzedSpeaker" placeholder="เช่น ชื่อไฟล์ หรือ ผู้อภิปราย"
+                  class="w-full mt-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs">
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs text-slate-500">ตัวเลขและหน่วยสำคัญที่ตรวจพบ:</label>
+              <div id="extractedNumbers" class="mt-1 flex flex-wrap gap-1.5 min-h-[28px]">
+                <span class="text-xs text-slate-400 italic">ยังไม่มีข้อมูล</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs text-slate-500">บุคคล / หน่วยงานที่เกี่ยวข้อง:</label>
+              <input type="text" id="analyzedTargets" placeholder="รายชื่อบุคคลหรือหน่วยงาน..."
+                class="w-full mt-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs">
+            </div>
+          </div>
+
+          <button type="button" onclick="saveAnalyzedCard()" class="mt-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold shadow-sm transition">
+            + บันทึกลงแดชบอร์ด
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-4 gap-5">
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-rose-500">
+        <p class="text-xs text-slate-500 font-medium">1. กรณีดิวตี้ฟรี & ค่าบริการ PSC</p>
+        <h2 class="text-xl font-bold text-rose-600 mt-1">~80,000 - 120,000 ลบ.</h2>
+        <p class="text-xs text-slate-600 mt-1.5">แก้สัญญา 12 ครั้ง รายได้ ทอท. ลด และเก็บ PSC เพิ่ม 390 บ./คน</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+        <p class="text-xs text-slate-500 font-medium">2. กรณีที่ดินพิพาทเขากระโดง</p>
+        <h2 class="text-xl font-bold text-amber-600 mt-1">กว่า 5,000 ไร่</h2>
+        <p class="text-xs text-slate-600 mt-1.5">บ้านเลขที่ 30/2 (~37 ไร่) และทางเข้าสนามช้างฯ (~8 ไร่) พิพาท รฟท.</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-blue-600">
+        <p class="text-xs text-slate-500 font-medium">3. กรณีงบประมาณ MotoGP</p>
+        <h2 class="text-xl font-bold text-blue-600 mt-1">เกือบ 4,000 ลบ. (85%)</h2>
+        <p class="text-xs text-slate-600 mt-1.5">ภาระรัฐพุ่งจาก 27% เป็น 85% ของงบรวม 4,700 ลบ. (ปี 2570–2574)</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-500">
+        <p class="text-xs text-slate-500 font-medium">รายการข้อมูลในระบบทั้งหมด</p>
+        <h2 id="totalRecordsKpi" class="text-2xl font-bold text-emerald-600 mt-1">0 รายการ</h2>
+        <p class="text-xs text-slate-600 mt-1.5">อัปเดตอัตโนมัติเมื่อนำเข้าไฟล์หรือเพิ่มข้อมูลใหม่</p>
+      </div>
+    </section>
+
+    <!-- Charts Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-900 mb-4">เปรียบเทียบภาระงบประมาณ MotoGP 3 สัญญา (ล้านบาท)</h3>
+        <canvas id="motogpChart" height="190"></canvas>
+      </div>
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-900 mb-4">ค่าตอบแทนขั้นต่ำดิวตี้ฟรี: สัญญาเดิม vs แก้ไขใหม่ปีแรก (ลบ./ปี)</h3>
+        <canvas id="dutyfreeChart" height="190"></canvas>
+      </div>
+    </section>
+
+    <!-- Search & Filter Database -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">ฐานข้อมูลประเด็นการอภิปรายและเอกสารนำเข้า</h3>
+          <p class="text-xs text-slate-500">ค้นหาคำสำคัญ ตัวเลข รายชื่อบุคคล หรือกรองตามหมวดหมู่</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input type="text" id="searchInput" placeholder="ค้นหาคำสำคัญ เช่น ป.ป.ช., 390, 30/2, Dorna..."
+            class="px-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-72">
+          <select id="categoryFilter" class="px-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">ทุกประเด็น (ทั้งหมด)</option>
+            <option value="dutyfree">1. ดิวตี้ฟรี & ค่าบริการ PSC</option>
+            <option value="land">2. ที่ดินเขากระโดง</option>
+            <option value="motogp">3. งบประมาณ MotoGP</option>
+            <option value="other">4. ประเด็นอื่นๆ / เอกสารนำเข้า</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="cardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+  </main>
+
+  <script>
+    // Configure PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const STORAGE_KEY = 'debate_dashboard_records_v2';
+
+    const defaultDebateData = [
+      {
+        id: 1,
+        category: "dutyfree",
+        speaker: "ศิริกัญญา ตันสกุล (08.00–08.52 น.)",
+        title: "แก้สัญญาดิวตี้ฟรี 12 ครั้ง สูญรายได้กว่า 80,000 ล้านบาท",
+        targets: "อนุทิน ชาญวีรกูล, ปกรณ์ นิลประพันธ์, เอกนิติ นิติทัณฑ์ประภาศ, พิพัฒน์ รัชกิจประการ",
+        numbers: ["24,800 ล้านบาท", "11,700 ล้านบาท", "80,000 ล้านบาท", "120,000 ล้านบาท", "12 ครั้ง"],
+        details: "ทอท. แก้สัญญาและช่วยเหลือกลุ่มคิงเพาเวอร์ 4 สัญญา (สุวรรณภูมิ, ภูเก็ต-เชียงใหม่-หาดใหญ่, พื้นที่เชิงพาณิชย์สุวรรณภูมิ, ดอนเมือง) นอก พ.ร.บ.ร่วมทุน ลดค่าตอบแทนขั้นต่ำปีแรกลงกว่า 13,000 ลบ. และขยายสัญญา 4 ปี ถึงปี 2578 รวมยอดสูญเสียสะสม ~117,000–120,000 ลบ."
+      },
+      {
+        id: 2,
+        category: "dutyfree",
+        speaker: "ศิริกัญญา ตันสกุล (08.00–08.52 น.)",
+        title: "ขึ้นค่าบริการผู้โดยสาร (PSC) 390 บาท ผลักภาระสู่ประชาชน",
+        targets: "พิพัฒน์ รัชกิจประการ (รมว.คมนาคม / ประธาน กบร.)",
+        numbers: ["730 บาท", "1,120 บาท", "390 บาท", "60,000 ล้านบาท", "13,572 ล้านบาท"],
+        details: "อนุมัติขึ้นค่า PSC ขาออกระหว่างประเทศจาก 730 บาท เป็น 1,120 บาท (+390 บาท/คน) มีผล 20 มิ.ย. สูงกว่าที่ กพท. เสนอ (930 บาท) และ ทอท. คำนวณ (1,073 บาท) คาดเก็บเงินเพิ่มจากผู้โดยสารกว่า 60,000 ลบ. ใน 4 ปี ซึ่งใกล้เคียงกับรายได้คิงเพาเวอร์ที่ลดลง"
+      },
+      {
+        id: 3,
+        category: "dutyfree",
+        speaker: "ศิริกัญญา ตันสกุล (08.00–08.52 น.)",
+        title: "เพิกเฉยคำเตือน ป.ป.ช. และรายงานผลศึกษาที่ล่าช้ากว่า 6 เดือน",
+        targets: "อนุทิน ชาญวีรกูล, ปกรณ์ นิลประพันธ์, เอกนิติ นิติทัณฑ์ประภาศ",
+        numbers: ["30 วัน", "6 เดือน", "10 วัน", "2568"],
+        details: "ป.ป.ช. ส่งหนังสือเตือน พ.ย. 2568 แต่ ครม. ไม่สั่งชะลอ บ่าย 2 ธ.ค. 2568 บอร์ด ทอท. อนุมัติแก้สัญญาทันที (10 วันก่อนยุบสภา) ขณะที่รายงานผลศึกษาของ ก.คลัง ล่าช้ากว่า 6 เดือน และระบุในแบบเสนอ ครม. ว่า 'ไม่มีผลกระทบ'"
+      },
+      {
+        id: 4,
+        category: "land",
+        speaker: "เอกศักดิ์ หอมชื่น (08.53–09.49 น.)",
+        title: "ผลประโยชน์ทับซ้อน ทะเบียนบ้าน 30/2 บนที่ดินพิพาท รฟท.",
+        targets: "อนุทิน ชาญวีรกูล (นายกรัฐมนตรี และ รมว.มหาดไทย)",
+        numbers: ["37 ไร่", "5,000 ไร่", "2554", "2568"],
+        details: "นายอนุทินมีชื่อในทะเบียนบ้านเลขที่ 30/2 หมู่ 4 ต.อีสาน จ.บุรีรัมย์ (~37 ไร่) ซึ่งเป็นบ้านตระกูลชิดชอบและที่ตั้งบริษัทในเครือ ตั้งอยู่บนที่ดินพิพาทเขากระโดงซึ่ง รฟท. ฟ้องขับไล่และเพิกถอนโฉนดเมื่อ 10 ต.ค. 2568"
+      },
+      {
+        id: 5,
+        category: "land",
+        speaker: "เอกศักดิ์ หอมชื่น (08.53–09.49 น.)",
+        title: "การเปลี่ยนอธิบดีกรมที่ดินและการตีความคำพิพากษา",
+        targets: "อนุทิน ชาญวีรกูล (กำกับดูแลกรมที่ดิน)",
+        numbers: ["35 ราย", "มาตรา 61", "2568"],
+        details: "ถูกกล่าวหาว่าชี้นำว่าคำพิพากษาผูกพันเฉพาะคู่ความ 35 ราย และกดดันข้าราชการจนมีการเปลี่ยนตัวอธิบดีกรมที่ดินหลายครั้ง (ชยาวุธ จันทร, พรพจน์ เพ็ญพาส, ขจรเกียรติ รักพานิชมณี) ทำให้ไม่มีการเพิกถอนโฉนดเลขที่ 8564 และ 3466 ตามมติ ป.ป.ช. ปี 2554"
+      },
+      {
+        id: 6,
+        category: "land",
+        speaker: "เอกศักดิ์ หอมชื่น (08.53–09.49 น.)",
+        title: "สิ่งปลูกสร้างธุรกิจถูกกล่าวหาว่ารุกล้ำที่ รฟท. และลำรางสาธารณะ",
+        targets: "เครือข่ายธุรกิจในพื้นที่เขากระโดง / บ.บุรีรัมย์ ยูไนเต็ดฯ",
+        numbers: ["8 ไร่", "2542"],
+        details: "อ้างแผนที่ระวางชี้ว่า สนามฟุตบอลช้างอารีน่า, สนามบุรีรัมย์ศิลาชัย โกคาร์ท และทางเข้าสนามช้าง อินเตอร์เนชั่นแนล เซอร์กิต (~8 ไร่) มีบางส่วนทับที่ รฟท. และถมทับทาง/ลำรางสาธารณะ"
+      },
+      {
+        id: 7,
+        category: "motogp",
+        speaker: "ชลณัฏฐ์ โกยกุล (09.49–10.42 น.)",
+        title: "อนุมัติงบเกือบ 4,000 ลบ. ใน 58 วัน รัฐแบกภาระพุ่ง 85%",
+        targets: "อนุทิน ชาญวีรกูล (นายกรัฐมนตรี)",
+        numbers: ["4,000 ล้านบาท", "4,700 ล้านบาท", "85%", "58 วัน", "27%"],
+        details: "ครม. อนุมัติต่อสัญญาโมโตจีพี ปี 2570–2574 วงเงินรวม 4,700 ลบ. โดยรัฐจ่ายเกือบ 4,000 ลบ. (85%) เอกชนจ่ายเพียง 700 ลบ. (15%) เพิ่มขึ้นอย่างมากจากสัญญาแรกที่รัฐจ่ายเพียง 27% (300 ลบ.)"
+      },
+      {
+        id: 8,
+        category: "motogp",
+        speaker: "ชลณัฏฐ์ โกยกุล (09.49–10.42 น.)",
+        title: "ทำแผนบริหารความเสี่ยงย้อนหลัง และวิกฤตการเงินกองทุนกีฬาฯ",
+        targets: "รัฐบาล / การกีฬาแห่งประเทศไทย (กกท.) / Dorna Sports",
+        numbers: ["3 วัน", "1,290 ล้านบาท", "159 ล้านบาท", "45%"],
+        details: "สั่งทำแผนเสี่ยง 2 หน้าหลังเจรจาจบและก่อนเข้า ครม. เพียง 3 วัน ไม่ครอบคลุมความเสี่ยงคดีที่ดินเขากระโดง ขณะที่กองทุนพัฒนาการกีฬาฯ ขาดดุล 1,290 ลบ. กกท. มีค่าลิขสิทธิ์ค้างจ่าย 159 ลบ. และรายได้สปอนเซอร์ลดลง 45%"
+      }
+    ];
+
+    let debateData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [...defaultDebateData];
+    let currentExtractedNumbers = [];
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(debateData));
+      document.getElementById('totalRecordsKpi').textContent = `${debateData.length} รายการ`;
+    }
+
+    // Drag and Drop Handling
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropZone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropZone.classList.add('drag-active');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropZone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-active');
+      });
+    });
+
+    dropZone.addEventListener('drop', e => {
+      if (e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+
+    fileInput.addEventListener('change', e => {
+      if (e.target.files.length) {
+        handleFiles(e.target.files);
+      }
+    });
+
+    // Multi-format file reader
+    async function handleFiles(files) {
+      const spinner = document.getElementById('parseSpinner');
+      const statusEl = document.getElementById('fileStatus');
+      spinner.classList.remove('hidden');
+      statusEl.classList.remove('hidden');
+
+      let combinedText = document.getElementById('rawTextInput').value.trim();
+      let loadedNames = [];
+
+      for (const file of files) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        loadedNames.push(file.name);
+        try {
+          let extracted = "";
+          if (ext === 'docx') {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            extracted = result.value;
+          } else if (ext === 'pdf') {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let pagesText = [];
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const page = await pdf.getPage(i);
+              const content = await page.getTextContent();
+              pagesText.push(content.items.map(item => item.str).join(' '));
+            }
+            extracted = pagesText.join('\n');
+          } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
+            const arrayBuffer = await file.arrayBuffer();
+            const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            let sheetsText = [];
+            workbook.SheetNames.forEach(name => {
+              const sheet = workbook.Sheets[name];
+              sheetsText.push(`[ชีต: ${name}]\n` + XLSX.utils.sheet_to_csv(sheet));
+            });
+            extracted = sheetsText.join('\n\n');
+          } else {
+            // txt, md, json, etc.
+            extracted = await file.text();
+          }
+
+          combinedText += (combinedText ? '\n\n--- ' + file.name + ' ---\n' : '') + extracted.trim();
+        } catch (err) {
+          console.error(err);
+          alert(`ไม่สามารถอ่านไฟล์ ${file.name} ได้: ${err.message}`);
+        }
+      }
+
+      document.getElementById('rawTextInput').value = combinedText;
+      if (loadedNames.length === 1 && !document.getElementById('analyzedSpeaker').value) {
+        document.getElementById('analyzedSpeaker').value = loadedNames[0];
+      }
+      statusEl.textContent = `นำเข้าสำเร็จ ${loadedNames.length} ไฟล์: ${loadedNames.join(', ')}`;
+      spinner.classList.add('hidden');
+      analyzeText();
+    }
+
+    // Heuristic Text Analyzer
+    function analyzeText() {
+      const text = document.getElementById('rawTextInput').value.trim();
+      if (!text) {
+        alert('กรุณาอัปโหลดไฟล์หรือวางข้อความก่อนกดวิเคราะห์');
+        return;
+      }
+
+      // 1. Auto-categorize
+      let category = 'other';
+      let catLabel = 'ประเด็นอื่นๆ';
+      let catColor = 'bg-slate-200 text-slate-700';
+
+      if (/ดิวตี้ฟรี|คิงเพาเวอร์|ทอท|PSC|ค่าบริการผู้โดยสาร|สุวรรณภูมิ|ดอนเมือง/i.test(text)) {
+        category = 'dutyfree';
+        catLabel = 'ดิวตี้ฟรี & PSC';
+        catColor = 'bg-rose-100 text-rose-700';
+      } else if (/เขากระโดง|การรถไฟ|รฟท|โฉนด|กรมที่ดิน|30\/2|ช้างอารีน่า/i.test(text)) {
+        category = 'land';
+        catLabel = 'ที่ดินเขากระโดง';
+        catColor = 'bg-amber-100 text-amber-700';
+      } else if (/โมโตจีพี|MotoGP|Dorna|กกท|กองทุนพัฒนาการกีฬา|สนามช้าง/i.test(text)) {
+        category = 'motogp';
+        catLabel = 'งบประมาณ MotoGP';
+        catColor = 'bg-blue-100 text-blue-700';
+      }
+
+      document.getElementById('analyzedCategory').value = category;
+      const badge = document.getElementById('detectedCategoryBadge');
+      badge.textContent = catLabel;
+      badge.className = `text-xs font-semibold px-2.5 py-0.5 rounded-full ${catColor}`;
+
+      // 2. Extract Title from first meaningful line
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 5 && !l.startsWith('---'));
+      let titleCandidate = lines[0] || 'ข้อมูลวิเคราะห์ใหม่';
+      if (titleCandidate.length > 95) titleCandidate = titleCandidate.substring(0, 95) + '...';
+      document.getElementById('analyzedTitle').value = titleCandidate;
+
+      // 3. Extract Speaker if mentioned
+      const speakerMatch = text.match(/(ศิริกัญญา ตันสกุล|เอกศักดิ์ หอมชื่น|ชลณัฏฐ์ โกยกุล)/);
+      if (speakerMatch && !document.getElementById('analyzedSpeaker').value) {
+        document.getElementById('analyzedSpeaker').value = speakerMatch[1];
+      }
+
+      // 4. Extract Numbers + Units
+      const numRegex = /[0-9,]+(?:\.[0-9]+)?\s*(?:ล้านบาท|บาท|ไร่|ปี|วัน|เดือน|ครั้ง|เปอร์เซ็นต์|%|ราย)/g;
+      const foundNums = [...new Set(text.match(numRegex) || [])].slice(0, 8);
+      currentExtractedNumbers = foundNums;
+
+      const numContainer = document.getElementById('extractedNumbers');
+      if (foundNums.length > 0) {
+        numContainer.innerHTML = foundNums.map(n =>
+          `<span class="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-xs font-medium">${n}</span>`
+        ).join('');
+      } else {
+        numContainer.innerHTML = '<span class="text-xs text-slate-400 italic">ไม่พบตัวเลขระบุหน่วยชัดเจน</span>';
+      }
+
+      // 5. Extract Key People / Entities
+      const knownEntities = [
+        "อนุทิน ชาญวีรกูล", "ปกรณ์ นิลประพันธ์", "เอกนิติ นิติทัณฑ์ประภาศ", "พิพัฒน์ รัชกิจประการ",
+        "เนวิน ชิดชอบ", "กรุณา ชิดชอบ", "ไชยชนก ชิดชอบ", "ทอท.", "คิงเพาเวอร์",
+        "ป.ป.ช.", "รฟท.", "กรมที่ดิน", "กกท.", "Dorna Sports", "กบร.", "กพท."
+      ];
+      const matchedEntities = knownEntities.filter(ent => text.includes(ent));
+      document.getElementById('analyzedTargets').value = matchedEntities.length > 0
+        ? matchedEntities.join(', ')
+        : 'ระบุผู้เกี่ยวข้องเพิ่มเติม...';
+    }
+
+    function saveAnalyzedCard() {
+      const title = document.getElementById('analyzedTitle').value.trim();
+      const rawText = document.getElementById('rawTextInput').value.trim();
+      if (!title || !rawText) {
+        alert('กรุณาวิเคราะห์ข้อมูลหรือกรอกหัวข้อและเนื้อหาก่อนบันทึก');
+        return;
+      }
+
+      const newRecord = {
+        id: Date.now(),
+        category: document.getElementById('analyzedCategory').value,
+        speaker: document.getElementById('analyzedSpeaker').value.trim() || 'เอกสารนำเข้าใหม่',
+        title: title,
+        targets: document.getElementById('analyzedTargets').value.trim() || '-',
+        numbers: currentExtractedNumbers,
+        details: rawText.length > 450 ? rawText.substring(0, 450) + '...' : rawText
+      };
+
+      debateData.unshift(newRecord);
+      saveToStorage();
+      renderCards();
+      clearAnalyzer();
+      alert('บันทึกข้อมูลเข้าสู่แดชบอร์ดเรียบร้อยแล้ว!');
+    }
+
+    function clearAnalyzer() {
+      document.getElementById('rawTextInput').value = '';
+      document.getElementById('analyzedTitle').value = '';
+      document.getElementById('analyzedSpeaker').value = '';
+      document.getElementById('analyzedTargets').value = '';
+      document.getElementById('fileInput').value = '';
+      document.getElementById('fileStatus').classList.add('hidden');
+      document.getElementById('extractedNumbers').innerHTML = '<span class="text-xs text-slate-400 italic">ยังไม่มีข้อมูล</span>';
+      const badge = document.getElementById('detectedCategoryBadge');
+      badge.textContent = 'รอข้อมูล';
+      badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600';
+      currentExtractedNumbers = [];
+    }
+
+    function deleteCard(id) {
+      if (confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) {
+        debateData = debateData.filter(item => item.id !== id);
+        saveToStorage();
+        renderCards();
+      }
+    }
+
+    function resetDefaultData() {
+      if (confirm('ต้องการรีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นทั้งหมดใช่หรือไม่?')) {
+        debateData = [...defaultDebateData];
+        saveToStorage();
+        renderCards();
+      }
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(debateData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'debate-analytics-data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function getCategoryMeta(cat) {
+      switch (cat) {
+        case 'dutyfree': return { label: 'ดิวตี้ฟรี & PSC', color: 'bg-rose-100 text-rose-700' };
+        case 'land': return { label: 'ที่ดินเขากระโดง', color: 'bg-amber-100 text-amber-700' };
+        case 'motogp': return { label: 'งบประมาณ MotoGP', color: 'bg-blue-100 text-blue-700' };
+        default: return { label: 'ประเด็นอื่นๆ / เอกสารนำเข้า', color: 'bg-emerald-100 text-emerald-700' };
+      }
+    }
+
+    function renderCards() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const category = document.getElementById('categoryFilter').value;
+      const container = document.getElementById('cardsContainer');
+      container.innerHTML = '';
+
+      const filtered = debateData.filter(item => {
+        const matchCat = category === 'all' || item.category === category;
+        const matchText = item.title.toLowerCase().includes(query) ||
+                          item.details.toLowerCase().includes(query) ||
+                          item.targets.toLowerCase().includes(query) ||
+                          item.speaker.toLowerCase().includes(query);
+        return matchCat && matchText;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p class="text-slate-500 col-span-2 text-center py-8">ไม่พบข้อมูลที่ตรงกับคำค้นหา</p>`;
+        return;
+      }
+
+      filtered.forEach(item => {
+        const meta = getCategoryMeta(item.category);
+        const numTags = (item.numbers && item.numbers.length > 0)
+          ? `<div class="flex flex-wrap gap-1 mb-3">${item.numbers.map(n => `<span class="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">${n}</span>`).join('')}</div>`
+          : '';
+
+        container.innerHTML += `
+          <div class="p-5 rounded-xl border border-slate-200 hover:shadow-md transition bg-slate-50/50 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${meta.color}">${meta.label}</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-slate-500">${item.speaker}</span>
+                  <button onclick="deleteCard(${item.id})" title="ลบรายการ" class="text-slate-400 hover:text-rose-600 text-xs font-bold px-1">✕</button>
+                </div>
+              </div>
+              <h4 class="font-bold text-slate-900 text-base mb-2">${item.title}</h4>
+              ${numTags}
+              <p class="text-sm text-slate-600 leading-relaxed mb-3">${item.details}</p>
+            </div>
+            <div class="pt-3 border-t border-slate-200 text-xs text-slate-500">
+              <span class="font-semibold text-slate-700">ผู้เกี่ยวข้อง:</span> ${item.targets}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderCards);
+    document.getElementById('categoryFilter').addEventListener('change', renderCards);
+
+    // Initialize
+    saveToStorage();
+    renderCards();
+
+    // Charts
+    new Chart(document.getElementById('motogpChart'), {
+      type: 'bar',
+      data: {
+        labels: ['สัญญา 1 (2561–2563)', 'สัญญา 2 (2564–2569)', 'สัญญา 3 (2570–2574)'],
+        datasets: [
+          { label: 'ภาครัฐรับภาระ (ลบ.)', data: [300, 900, 4000], backgroundColor: '#2563eb' },
+          { label: 'ภาคเอกชน (ลบ.)', data: [822, 2348, 700], backgroundColor: '#94a3b8' }
+        ]
+      },
+      options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
+    });
+
+    new Chart(document.getElementById('dutyfreeChart'), {
+      type: 'bar',
+      data: {
+        labels: ['รวม 4 สัญญา', 'ดิวตี้ฟรีสุวรรณภูมิ', 'ภูเก็ต-เชียงใหม่-หาดใหญ่'],
+        datasets: [
+          { label: 'สัญญาเดิม (ลบ./ปี)', data: [24800, 15419, 2331], backgroundColor: '#64748b' },
+          { label: 'สัญญาแก้ไขใหม่ปีแรก (ลบ./ปี)', data: [11700, 5500, 1400], backgroundColor: '#e11d48' }
+        ]
+      },
+      options: { responsive: true }
+    });
+  </script>
+</body>
+</html>
